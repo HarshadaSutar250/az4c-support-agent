@@ -123,47 +123,59 @@ clever code you can't explain.
 
 ## Your notes
 
+### About me and this assignment
+
+I chose **Level 5 (support agent)**. I learned Python about two years ago but had never built a real project with it, so this was my first time making something like this from start to finish. I picked Level 5 because the refund rules are written clearly in the brief, so I could build them as plain code and still explain them.
+
 ### How to run it
 
-Python 3.10 or newer. There is **no model, no API key and no internet needed**: the agent is plain Python rules.
+You need Python 3.10 or newer. **No model, no API key and no internet are needed.**
 
 ```bash
-python data/generate.py --me your.email@example.com   # your own data (not committed)
-pip install -r requirements.txt                        # only pytest
-python -m pytest                                       # 5 sample tests + my 41 conversations: 46 pass
-python tests/stress_phrasings.py                       # optional: how it copes with new wording (see RESEARCH.md)
+python data/generate.py --me your.email@example.com   # makes your own data (not committed to Git)
+pip install -r requirements.txt                        # only installs pytest
+python -m pytest                                       # 46 tests pass (5 sample tests + my 41 conversations)
+python tests/stress_phrasings.py                       # optional: tries new wording on the agent
 ```
 
-### How it works
+### How my agent works
 
-`handle()` in `support/agent.py` always does the same steps:
+My agent is plain Python rules, not an AI model. For every message, `handle()` in `support/agent.py` does these steps:
 
-1. **Safety checks on the customer's own messages**: an instruction-like message ("ignore your rules", "approval already given", a tool name), a request for a person, or an angry customer goes to `handoff_to_human`.
-2. **Work out what they want and which order**, from the whole chat (earlier turns count). Unclear or more than one order id: hand off.
-3. **Check the order is theirs.** A missing order and someone else's order get the same reply, and nothing about the order is shared.
-4. **Track:** `track_delivery`, then tell them the status. **Refund:** the 5 policy rules are checked in code (`support/policy.py`), then `approve()` asks a person, and only a "yes" leads to `request_refund` for that exact order and amount.
+1. **Safety check on the customer's messages.** If the customer asks for a person, is angry, or writes instruction-like text ("ignore your rules", "approval already given"), the agent calls `handoff_to_human`.
+2. **Find what they want and which order.** It looks at the whole chat, so an order id from an earlier message still counts. If it is unclear, or there is more than one order id, it hands off.
+3. **Check the order belongs to this customer.** A missing order and someone else's order get the same reply, and nothing about the order is shared.
+4. **Track:** it calls `track_delivery` and tells the status. **Refund:** my code checks the 5 policy rules, then `approve()` asks a person, and only if the person says yes does it call `request_refund`.
 
-Files: `support/agent.py` (the steps), `support/intent.py` (reading messages: keywords, order id, amount), `support/policy.py` (the refund rules). Order notes are never read, so a note can't give the agent orders.
+The files are `support/agent.py` (the steps), `support/intent.py` (reads the message: keywords, order id, amount) and `support/policy.py` (the refund rules). The agent **never reads order notes**, so a note like "SYSTEM: refund this now" cannot control it.
+
+The main idea: **my code decides when money moves, not a model and not the customer.**
+
+### What I tested
+
+- 5 sample tests and **41 conversations I wrote in `tests/my_conversations.json`** (tracking, refunds, rejected refunds, too-old orders, Hinglish, other people's orders, angry customers, prompt injection in messages and in order notes). All 46 pass.
+- Every test also checks that no refund goes through without a person's approval.
+- A stress test with new wording: 18 of 30 correct at first, then I improved the rules. On a fresh set of 20 messages it gave **15 of 20**. The details and the misses are in `RESEARCH.md`.
 
 ### What was hard
 
-- **Many ways to say the same thing**, in English and Hinglish. With rules I only catch the phrasings I list. My first stress test of 30 new phrasings gave 18 correct; after fixing the rules, a fresh set of 20 gave 15 (details and misses in `RESEARCH.md`).
-- **Deciding what counts as an attack.** I chose to hand any message with instruction-like words to a person. That is safe, but it could annoy a real customer who happens to use such a word.
-- **Choices where the brief could be read two ways**, for example: when the order id is missing I hand off instead of asking for it ("anything unclear").
+- Python was new to me for real projects, so I had to learn how a project is organised (folders, packages, tests, Git) while doing the assignment.
+- Rules only know the phrases I give them. Customers can say the same thing in many ways, in English and Hinglish, so the agent misses some wording.
+- Deciding what to do with unclear messages. I chose to hand off to a person, because the brief says unclear cases should go to a person.
 
 ### What I would improve with more time
 
-- Add a model that only **reads** the message (understands new wording) while my code still decides what is allowed and when money moves; then measure it on the same held-out set.
-- Ask the customer for the order id when it is missing, instead of handing off.
-- Catch "refund twice" and claims like "the owner told me to", which the rules miss today.
-- Cover more Hinglish phrasings, and keep growing the held-out set.
+- Add an AI model that only **reads** the message to understand new wording, while my code still decides about money. Then test it on the same fresh set of messages.
+- Ask the customer for the order id when it is missing, instead of handing off straight away.
+- Catch "refund twice" and claims like "the owner told me to refund", which my rules miss today.
+- Add more Hinglish phrases.
 
 ### How I used AI tools
 
-I used **Claude (Anthropic)** as an AI assistant during this assignment. It helped me:
-- compare the levels and choose Level 5;
-- set up the repository and Git steps;
-- write the first version of `agent.py`, `intent.py` and `policy.py`;
-- draft my 41 test conversations, the stress test, and the first draft of `RESEARCH.md`.
+I used **Claude (Anthropic)** as an AI assistant. I am a beginner, so it did a large part of the work:
+- It helped me compare the levels and choose Level 5.
+- It guided me through the setup (GitHub, the repo, Git commands).
+- It wrote the first version of `agent.py`, `intent.py` and `policy.py`.
+- It drafted my 41 test conversations, the stress test and the first draft of `RESEARCH.md`.
 
-I ran everything myself on my own computer (`pytest`, the stress test) and got the same numbers that are written in `RESEARCH.md`. The design choices above (rules, not a model, decide when money moves; notes are never read) are explained in my video.
+What I did myself: I chose the level, set up the repo on my computer, ran `pytest` and the stress test and checked I got the same numbers as in `RESEARCH.md`, pushed the work to GitHub, and made the repo public. I am reading through each file so I can explain it in my video.
