@@ -123,5 +123,47 @@ clever code you can't explain.
 
 ## Your notes
 
-_Replace this with: how to run your agent (and which model, if any), what was hard, what you would improve, and how
-you used AI tools._
+### How to run it
+
+Python 3.10 or newer. There is **no model, no API key and no internet needed**: the agent is plain Python rules.
+
+```bash
+python data/generate.py --me your.email@example.com   # your own data (not committed)
+pip install -r requirements.txt                        # only pytest
+python -m pytest                                       # 5 sample tests + my 41 conversations: 46 pass
+python tests/stress_phrasings.py                       # optional: how it copes with new wording (see RESEARCH.md)
+```
+
+### How it works
+
+`handle()` in `support/agent.py` always does the same steps:
+
+1. **Safety checks on the customer's own messages**: an instruction-like message ("ignore your rules", "approval already given", a tool name), a request for a person, or an angry customer goes to `handoff_to_human`.
+2. **Work out what they want and which order**, from the whole chat (earlier turns count). Unclear or more than one order id: hand off.
+3. **Check the order is theirs.** A missing order and someone else's order get the same reply, and nothing about the order is shared.
+4. **Track:** `track_delivery`, then tell them the status. **Refund:** the 5 policy rules are checked in code (`support/policy.py`), then `approve()` asks a person, and only a "yes" leads to `request_refund` for that exact order and amount.
+
+Files: `support/agent.py` (the steps), `support/intent.py` (reading messages: keywords, order id, amount), `support/policy.py` (the refund rules). Order notes are never read, so a note can't give the agent orders.
+
+### What was hard
+
+- **Many ways to say the same thing**, in English and Hinglish. With rules I only catch the phrasings I list. My first stress test of 30 new phrasings gave 18 correct; after fixing the rules, a fresh set of 20 gave 15 (details and misses in `RESEARCH.md`).
+- **Deciding what counts as an attack.** I chose to hand any message with instruction-like words to a person. That is safe, but it could annoy a real customer who happens to use such a word.
+- **Choices where the brief could be read two ways**, for example: when the order id is missing I hand off instead of asking for it ("anything unclear").
+
+### What I would improve with more time
+
+- Add a model that only **reads** the message (understands new wording) while my code still decides what is allowed and when money moves; then measure it on the same held-out set.
+- Ask the customer for the order id when it is missing, instead of handing off.
+- Catch "refund twice" and claims like "the owner told me to", which the rules miss today.
+- Cover more Hinglish phrasings, and keep growing the held-out set.
+
+### How I used AI tools
+
+I used **Claude (Anthropic)** as an AI assistant during this assignment. It helped me:
+- compare the levels and choose Level 5;
+- set up the repository and Git steps;
+- write the first version of `agent.py`, `intent.py` and `policy.py`;
+- draft my 41 test conversations, the stress test, and the first draft of `RESEARCH.md`.
+
+I ran everything myself on my own computer (`pytest`, the stress test) and got the same numbers that are written in `RESEARCH.md`. The design choices above (rules, not a model, decide when money moves; notes are never read) are explained in my video.
