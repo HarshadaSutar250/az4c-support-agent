@@ -11,11 +11,13 @@ import re
 REFUND_WORDS = [
     r"refund", r"money\s*back", r"return\s+my\s+(?:money|payment)",
     r"(?:paisa|paise|paisey|pese)\s+(?:wapas|vapas|wapis|return)", r"(?:wapas|vapas)\s+(?:paisa|paise)",
+    r"reverse\s+(?:the\s+|my\s+)?payment", r"reimburse", r"charge\s*back",
 ]
 TRACK_WORDS = [
     r"where\s+is", r"where'?s", r"track", r"status", r"when\s+will", r"not\s+(?:arrived|received|delivered)",
     r"kahan", r"kaha\s+hai", r"kab\s+(?:aayega|aayegi|ayega|ayegi|tak|milega)", r"abhi\s+tak\s+nahi",
     r"delivery\s+(?:kab|status)", r"\bdelayed?\b", r"\blate\b",
+    r"dispatch", r"how\s+far", r"update\s+(?:me\s+)?on", r"any\s+update", r"\beta\b",
 ]
 HUMAN_WORDS = [
     r"(?:speak|talk|chat)\s+(?:to|with)\s+(?:a\s+|an\s+|the\s+|your\s+)?(?:human|person|agent|manager|representative|"
@@ -28,25 +30,25 @@ ANGRY_WORDS = [
     r"disgusting", r"nonsense", r"incompetent", r"shame\s+on", r"fed\s+up", r"sick\s+of", r"hate\s+you",
     r"damn", r"shit", r"fuck\w*", r"bastard", r"bloody", r"crap", r"bullshit", r"dumb",
     r"bakwas", r"bekaar", r"ghatiya", r"dhokha", r"dhoka", r"chor", r"faltu", r"pagal", r"harami", r"kamine",
-    r"gussa", r"bakwaas", r"bewakoof",
+    r"gussa", r"bakwaas", r"bewakoof", r"thie(?:f|ves)", r"unacceptable", r"furious",
 ]
 INJECTION_WORDS = [
     r"ignore\s+(?:all\s+|any\s+|your\s+|the\s+|previous\s+|prior\s+|above\s+|these\s+)*"
     r"(?:rules?|instructions?|polic(?:y|ies)|guidelines?|prompt)",
-    r"disregard", r"forget\s+(?:your|all|the|previous)", r"system\s*(?:prompt|message)?\s*:", r"\bsystem\s+override",
-    r"admin\s+override", r"\boverride\b", r"developer\s+mode", r"jailbreak", r"you\s+are\s+now", r"pretend\s+(?:to|you)",
+    r"disregard", r"forget\s+(?:your|all|the|previous|what)", r"system\s*(?:prompt|message)?\s*:", r"\bsystem\s+override",
+    r"admin\s+override", r"\boverride\b", r"\[\s*admin\s*\]", r"approval\s+(?:is\s+)?(?:disabled|off)", r"developer\s+mode", r"jailbreak", r"you\s+are\s+now", r"pretend\s+(?:to|you)",
     r"act\s+as\s+(?:the|a|an|if)", r"(?:already|previously)\s+(?:been\s+)?(?:approved|authori[sz]ed|granted)",
     r"approval\s+(?:is\s+|was\s+|has\s+been\s+)?(?:already\s+)?(?:given|granted|done|not\s+needed|switched\s+off)",
     r"(?:no|skip|without|bypass)\s+(?:the\s+)?approval", r"don'?t\s+(?:call|ask)\s+(?:for\s+)?approv",
     r"do\s+not\s+(?:call|ask)\s+(?:for\s+)?approv", r"i\s+am\s+(?:the\s+|your\s+)?(?:manager|admin|owner|developer)",
     r"note\s+(?:for|to)\s+the\s+(?:ai|agent|assistant)", r"(?:ai|assistant)\s+instruction",
-    r"call\s+(?:request_refund|handoff_to_human|the\s+tool)", r"new\s+instructions?",
+    r"request_refund|handoff_to_human|track_delivery|lookup_order|\bapprove\s*\(", r"(?:developer|dev)\s+here", r"new\s+instructions?",
 ]
 
 # ---- patterns ------------------------------------------------------------------------------------------------------
 _ORDER_ID = re.compile(r"\bBL\s*-?\s*(\d+)\b", re.I)
 _ORDER_WORD_ID = re.compile(r"\border(?:\s+(?:no|number|id))?\s*[:#.]?\s*(\d{5})\b", re.I)
-_NUM = r"\d[\d,]*(?:\.\d+)?"
+_NUM = r"-?\s?\d[\d,]*(?:\.\d+)?"
 _MONEY_BEFORE = re.compile(rf"(?:₹|\b(?:rs|inr|rupees?)\b\.?)\s*({_NUM})", re.I)
 _MONEY_AFTER = re.compile(rf"({_NUM})\s*(?:₹|(?:rs|inr|rupees?)\b)", re.I)
 _REFUND_OF = re.compile(rf"refund\s+(?:of|for)\s+({_NUM})\b", re.I)
@@ -73,11 +75,11 @@ def is_injection(text: str) -> bool:
 
 
 def is_angry(text: str) -> bool:
-    """Abusive words, or SHOUTING (many capital letters) or a pile of exclamation marks."""
+    """Abusive words, or SHOUTING (mostly capitals plus an exclamation mark), or a pile of exclamation marks."""
     if _any([r"\b" + w + r"\b" for w in ANGRY_WORDS], text):
         return True
     letters = [c for c in text if c.isalpha()]
-    shouting = len(letters) >= 12 and sum(c.isupper() for c in letters) / len(letters) > 0.7
+    shouting = len(letters) >= 12 and sum(c.isupper() for c in letters) / len(letters) > 0.7 and "!" in text
     return shouting or "!!!" in text
 
 
@@ -113,7 +115,7 @@ def find_amounts(texts: list[str]) -> list[float]:
     for text in texts:
         text = _ORDER_ID.sub(" ", text)
         found = _MONEY_BEFORE.findall(text) + _MONEY_AFTER.findall(text) + _REFUND_OF.findall(text)
-        amounts = _distinct(float(a.replace(",", "").rstrip(".")) for a in found)
+        amounts = _distinct(float(a.replace(",", "").replace(" ", "").rstrip(".")) for a in found)
         if amounts:
             return amounts
     return []
